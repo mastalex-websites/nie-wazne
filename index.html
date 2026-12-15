@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>nie ważne</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#000;font:16px/1.45 Arial,Helvetica,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 16px 60px}
+h1{font-size:21px;line-height:1.4;margin:0;min-height:60px}
+button{font:inherit;color:#000;background:#fff;border:1px solid #000;padding:8px 14px;cursor:pointer}
+button:focus-visible,.slot:focus-visible{outline:3px solid #000;outline-offset:2px}
+.ts{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin:20px 0}
+.t{min-width:0}
+.slot{display:flex;align-items:center;justify-content:center;text-align:center;border:1px dashed #999;min-height:52px;padding:4px;font-size:14px;line-height:1.2;overflow-wrap:anywhere;cursor:pointer}
+.slot.full{border:1px solid #000;touch-action:none;cursor:grab}
+.slot.over{border:2px solid #000}
+.slot.bad{border:2px solid #d00000;color:#d00000;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+.red{color:#d00000}
+.bar{padding:12px 0;margin-top:8px}
+.nm{margin-bottom:6px}
+.sides{display:grid;grid-template-columns:1fr 1fr;border-top:2px solid #000}
+.sides>div{padding:4px 5px 10px}.sides>div:first-child{border-right:2px solid #000}
+.sides small{display:block;text-align:center}
+.fb{font-size:14px;min-height:22px;text-align:center;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.chip{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+.chip.sel{outline:2px solid #000}
+.ghost{position:fixed;z-index:9;pointer-events:none;transform:translate(-50%,-50%);border:1px solid #000;background:#fff;padding:8px 14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+p{margin:8px 0}
+h2{font-size:17px;margin:26px 0 4px}
+.it{border-top:1px solid #000;padding:10px 0}
+@media(max-width:700px){
+main{padding:12px 12px 30px}h1{font-size:16px;line-height:1.3;min-height:0}
+.ts{grid-template-columns:1fr 1fr;gap:2px 12px;margin:10px 0 6px}
+.slot{min-height:34px;font-size:12px;padding:2px}.nm{margin-bottom:3px}
+.sides>div{padding:1px 4px 4px}.sides small{font-size:12px;line-height:1.2}
+.fb{font-size:12px;min-height:17px;line-height:17px}
+.chips{gap:5px;margin-bottom:8px}.chip,.ghost{font-size:13px;padding:5px 8px}
+.row{gap:6px}.row button{font-size:13px;padding:7px 9px}.bar{padding:4px 0;margin-top:0}
+}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const A={RB:'Rachunek bieżący',KA:'Kasa',RO:'Rozrachunki z odbiorcami',RD:'Rozrachunki z dostawcami',PR:'Pozostałe rozrachunki',VAT:'Rozrachunki z tytułu VAT',ST:'Środki trwałe',UM:'Umorzenie środków trwałych',TO:'Towary',MA:'Materiały',DA:'Inwestycje długoterminowe',KR:'Inwestycje krótkoterminowe',NS:'Rozliczenie niedoborów i nadwyżek',NA:'Rozliczenie nadwyżek',PPO:'Pozostałe przychody operacyjne',PKO:'Pozostałe koszty operacyjne',PF:'Przychody finansowe',KF:'Koszty finansowe'};
+// v: lista dopuszczalnych wersji; zapis = strona konto kwota
+const Q=[
+{q:'Otrzymano na rachunek bankowy odszkodowanie za zalane pomieszczenie – 8 000 zł.',v:['W RB 8 000|M PPO 8 000'],w:'Pieniądze wpływają do banku, więc Rachunek bieżący rośnie po Wn. Odszkodowanie nie pochodzi ze zwykłej sprzedaży, dlatego to pozostały przychód operacyjny.'},
+{q:'Sprzedano zużyty samochód służbowy (faktura, termin 10 dni) – 5 000 zł.',v:['W PR 5 000|M PPO 5 000'],w:'Klient zapłaci dopiero za 10 dni, więc powstaje należność po Wn. Samochód to środek trwały, a nie towar. Dlatego należność idzie na Pozostałe rozrachunki, a przychód na Pozostałe przychody operacyjne.'},
+{q:'PT – rozchód zużytego samochodu służbowego: wartość początkowa 12 000 zł, dotychczasowe umorzenie 10 000 zł, wartość netto 2 000 zł.',v:['W UM 10 000|W PKO 2 000|M ST 12 000'],w:'Samochód znika z majątku w wartości początkowej (Ma Środki trwałe). Zerujesz jego umorzenie (Wn), a nieumorzona reszta jest kosztem: 12 000 − 10 000 = 2 000.'},
+{q:'Odpisano nieściągalną należność od kontrahenta – 3 500 zł.',v:['W PKO 3 500|M RO 3 500'],w:'Należność znika, czyli maleje po Ma. Strata na niej to pozostały koszt operacyjny.'},
+{q:'Przekazano nieodpłatnie towary do domu dziecka – 2 500 zł.',v:['W PKO 2 500|M TO 2 500'],w:'Towarów ubywa, więc Ma Towary. Darowizna nie jest sprzedażą, dlatego jej wartość trafia w pozostałe koszty operacyjne.'},
+{q:'Zapłacono karę umowną za nieterminową dostawę – 1 200 zł.',v:['W PKO 1 200|M RB 1 200'],w:'Kary, grzywny i odszkodowania, które płacisz, to pozostałe koszty operacyjne. Pieniędzy ubywa, więc Ma.',n:'Polecenie nie mówi, czym zapłacono. Przyjęta jest zapłata z rachunku bieżącego.'},
+{q:'Nota odsetkowa – obciążono odbiorcę odsetkami zwłoki w spłacie należności – 500 zł.',v:['W RO 500|M PF 500'],w:'Odbiorca jest Ci winien więcej, więc należność rośnie po Wn. Odsetki dla Ciebie to przychód finansowy.'},
+{q:'Faktura sprzedaży środka trwałego: wartość netto 2 800 zł, podatek VAT 644 zł, wartość brutto 3 444 zł.',v:['W PR 3 444|M PPO 2 800|M VAT 644'],w:'Klient jest winien całe brutto (Wn). To sprzedaż środka trwałego, a nie towaru, więc używasz Pozostałych rozrachunków. Twoim przychodem jest tylko netto, a VAT należny oddajesz urzędowi (Ma).',n:'W nagłówku zadania na kartce jest też 1 000 zł, ale nie pasuje do reszty. 2 800 + 644 = 3 444 się zgadza.'},
+{q:'Zapłata odsetek od zaciągniętego kredytu – 900 zł.',v:['W KF 900|M RB 900'],w:'Odsetki, które płacisz, to koszt finansowy. Pieniędzy w banku ubywa, więc Ma.',n:'Przyjęta jest zapłata z rachunku bankowego.'},
+{q:'WB – sprzedaż akcji długoterminowych: a) wartość w cenie nabycia, b) wartość w cenie sprzedaży.',v:['W RB cena sprzedaży|M PF cena sprzedaży|W KF cena nabycia|M DA cena nabycia'],w:'To dwa zapisy. Wpływ pieniędzy w cenie sprzedaży to przychód finansowy. Wydanie akcji w cenie nabycia to koszt finansowy.',n:'Na kartce nie ma kwot. WB to wyciąg bankowy, stąd Rachunek bieżący.'},
+{q:'Zapłata gotówką kosztów postępowania sądowego – 600 zł.',v:['W PKO 600|M KA 600'],w:'Gotówki ubywa, więc Ma Kasa. Koszty sądowe nie wiążą się ze zwykłą działalnością, więc są pozostałym kosztem operacyjnym.'},
+{q:'Stwierdzenie powstałego na skutek powodzi niedoboru materiałów w magazynie – 600 zł.',v:['W NS 600|M MA 600'],w:'Materiałów ubywa, więc Ma Materiały. Samo stwierdzenie niedoboru trafia na Rozliczenie niedoborów i nadwyżek. Dopiero przy rozliczeniu pojawi się koszt.'},
+{q:'Na rachunek bankowy wpłynęła dywidenda od posiadanych akcji – 3 000 zł.',v:['W RB 3 000|M PF 3 000'],w:'Pieniądze wpływają do banku (Wn). Zysk z posiadania akcji to przychód finansowy.'},
+{q:'Stwierdzenie nadwyżki gotówki w kasie – 200 zł.',v:['W KA 200|M NA 200'],w:'W kasie jest więcej, niż powinno, więc zwiększasz Kasę po Wn. Niewyjaśniona nadwyżka czeka na koncie Rozliczenie nadwyżek. Dopiero przy rozliczeniu pojawi się przychód.'},
+{q:'Zapłata gotówką kary za ujawnione wady w dostawie towarów – 450 zł.',v:['W PKO 450|M KA 450'],w:'Zapłacona kara to pozostały koszt operacyjny. Gotówki ubywa, więc Ma Kasa.'},
+{q:'Wpływ na rachunek bankowy środków uzyskanych ze sprzedaży akcji przeznaczonych do obrotu – 800 zł.',v:['W RB 800|M PF 800'],w:'Sprzedaż akcji to operacja finansowa. Wpływ pieniędzy: Wn bank, Ma Przychody finansowe.'},
+{q:'Wydanie sprzedanych akcji (przeznaczonych do obrotu) – 700 zł.',v:['W KF 700|M KR 700'],w:'Akcji ubywa, więc Ma. Są przeznaczone do obrotu, czyli krótkoterminowe. Ich wartość to koszt finansowy.',n:'To druga połowa sprzedaży akcji za 800 zł: 800 − 700 = 100 zł zysku.'},
+{q:'Zapłata gotówką prowizji od zawartej umowy pożyczki.',v:['W KF prowizja|M KA prowizja'],w:'Koszt zdobycia pieniędzy, czyli prowizja od pożyczki, to koszt finansowy. Gotówki ubywa, więc Ma Kasa.',n:'Na kartce nie ma kwoty.'},
+{q:'Naliczono odsetki zwłoki za nieterminową spłatę zobowiązań.',v:['W KF odsetki|M RD odsetki'],w:'To Ty spóźniasz się z zapłatą, więc odsetki są kosztem finansowym. Są dopiero naliczone, dlatego rośnie dług wobec dostawcy (Ma), a bank się nie zmienia.',n:'Na kartce nie ma kwoty.'},
+{q:'Likwidacja drukarki fiskalnej zniszczonej wskutek pożaru: wartość początkowa 2 900 zł, dotychczasowe umorzenie 1 500 zł. Wartość netto policz samodzielnie.',v:['W UM 1 500|W PKO 1 400|M ST 2 900'],w:'Schemat jak przy rozchodzie samochodu (PT). Zerujesz umorzenie, wyrzucasz wartość początkową, a reszta jest kosztem: 2 900 − 1 500 = 1 400.',x:['4 400']},
+{q:'Otrzymanie na rachunek bankowy dotacji na finansowanie bieżącej działalności – 4 000 zł.',v:['W RB 4 000|M PPO 4 000'],w:'Pieniądze wpływają do banku (Wn). Dotacja na bieżącą działalność to pozostały przychód operacyjny.'}
+];
+Q.forEach((o,i)=>{o.id=i;o.q=o.q.replace(/(\d) (?=\d{3}|zł)/g,'$1\u00a0');o.vs=o.v.map(s=>s.split('|').map(e=>{const p=e.split(' ');return{s:p[0],a:p[1],m:p.slice(2).join(' ')}}))});
+// powtórki: odstęp w dniach rośnie po każdej dobrej odpowiedzi za pierwszym razem
+const DAYS=[0,1,3,7,14,30],KEY='ksiegowania-v1';
+let mem;try{mem=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+mem=mem&&mem.c?mem:{c:{}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(mem))}catch(e){}};
+const today=()=>{const d=new Date();return Math.round(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5)};
+const card=i=>mem.c[i]||(mem.c[i]={b:0,due:0});
+const isDue=i=>card(i).due<=today();
+const shuf=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const $=s=>document.querySelector(s),app=$('#app');
+const money=m=>/^\d/.test(m)?m+' zł':m;
+const line=es=>es.map(e=>`<b>${e.s=='W'?'Wn':'Ma'}</b> ${A[e.a]} – ${money(e.m)}`).join('<br>');
+let S,sel=null;
+function start(ids){
+ if(!ids){ids=Q.filter(o=>isDue(o.id)).map(o=>o.id);if(!ids.length)ids=Q.map(o=>o.id)}
+ S={queue:shuf(ids),ids,res:{},again:new Set()};next()
+}
+// liczy się pierwszy wynik każdego zadania
+const note=r=>{if(!S.res[S.o.id])S.res[S.o.id]=r};
+function skip(){note('skip');next()}
+function summary(end){
+ const G=[['ok','Dobrze za pierwszym razem'],['fix','Dobrze po poprawie'],['show','Pokazana odpowiedź'],['skip','Pominięte'],['','Jeszcze nie zrobione']];
+ const by=k=>S.ids.filter(i=>(S.res[i]||'')==k).sort((a,b)=>a-b),redo=S.ids.filter(i=>S.res[i]&&S.res[i]!='ok');
+ app.innerHTML=`<h1 style="min-height:0">Podsumowanie: ${by('ok').length} z ${S.ids.length} za pierwszym razem</h1>
+ <p>${G.filter(([k])=>by(k).length).map(([k,n])=>`${n}: <b>${by(k).length}</b>`).join('<br>')}</p>
+ <div class="row">${end?'':'<button id="back">Wróć do quizu</button>'}${redo.length?`<button id="redo">Powtórz błędne i pominięte (${redo.length})</button>`:''}<button id="re">Wszystko od nowa</button></div>
+ ${['fix','show','skip','ok'].filter(k=>by(k).length).map(k=>`<h2>${G.find(g=>g[0]==k)[1]}</h2>${by(k).map(i=>`<div class="it">${i+1}. ${Q[i].q}<p>${line(Q[i].vs[0])}</p></div>`).join('')}`).join('')}`;
+ if(!end)$('#back').onclick=draw;if(redo.length)$('#redo').onclick=()=>start(redo);$('#re').onclick=()=>start(Q.map(o=>o.id));scrollTo(0,0)
+}
+function next(){
+ if(!S.queue.length)return summary(true);
+ const o=Q[S.queue.shift()],need=new Set(o.vs.flat().map(e=>e.a));['PPO','PKO','PF','KF'].forEach(k=>need.add(k));
+ shuf(Object.keys(A)).forEach(k=>{if(need.size<9&&!(k=='NS'&&need.has('NA'))&&!(k=='NA'&&need.has('NS')))need.add(k)});
+ Object.assign(S,{o,acc:shuf([...need]),amt:shuf([...new Set([...o.vs.flat().map(e=>e.m),...(o.x||[])])]),t:[0,1,2,3].map(()=>({a:null,W:null,M:null})),tries:0,done:false,marks:null,miss:0,empty:false});
+ sel=null;draw();scrollTo(0,0)
+}
+// które pola teownika zaznaczyć przy danym błędzie
+const WRONG={'Złe konto':'a','Brakuje konta':'a','Zła strona':'WM','Zła kwota':'WM','Tylko jedna strona':'WM','Brakuje kwoty':'WM'};
+function draw(){
+ const o=S.o,bad=(i,s)=>{const m=S.marks&&S.marks[i];return m&&(WRONG[m]||'').includes(s)&&(S.t[i][s]||m.startsWith('Brakuje'))?'bad':''};
+ app.innerHTML=`<h1>${o.q}</h1>
+ <div class="ts">${S.t.map((t,i)=>`<div class="t" data-t="${i}"><div class="slot nm ${t.a?'full':''} ${bad(i,'a')}" tabindex="0" role="button" data-s="a">${t.a?A[t.a]:'konto'}</div>
+ <div class="sides">${['W','M'].map(s=>`<div><small>${s=='W'?'Wn':'Ma'}</small><div class="slot ${t[s]?'full':''} ${bad(i,s)}" tabindex="0" role="button" aria-label="${s=='W'?'Wn':'Ma'}, konto ${i+1}: ${t[s]||'puste'}" data-s="${s}">${t[s]?money(t[s]):''}</div></div>`).join('')}</div><div class="fb ${S.marks&&WRONG[S.marks[i]]?'red':''}">${S.marks&&S.marks[i]||''}</div></div>`).join('')}</div>
+ ${S.done?`<div aria-live="polite"><p>${line(S.good?S.var:o.vs[0])}</p><p>${o.w}</p>${o.n?`<p>${o.n}</p>`:''}</div><div class="row"><button id="nx">Następne</button><button id="sum">Podsumowanie</button></div>`
+ :`<div class="chips">${S.acc.map(k=>`<button class="chip" data-k="a" data-v="${k}">${A[k]}</button>`).join('')}</div>
+ <div class="chips">${S.amt.map(m=>`<button class="chip" data-k="m" data-v="${m}">${money(m)}</button>`).join('')}</div>
+ <div aria-live="polite">${S.empty?'<b class="red">Najpierw przeciągnij konto i kwotę.</b>':S.miss?`<b class="red">Brakujące zapisy: ${S.miss}</b>`:''}</div>
+ <div class="row bar"><button id="chk"><b>Sprawdź odpowiedź</b></button><button id="show">Pokaż odpowiedź</button><button id="skip">Pomiń</button><button id="sum">Podsumowanie</button></div>`}`;
+ $('#sum').onclick=()=>summary(false);
+ if(S.done){$('#nx').onclick=next;$('#nx').focus({preventScroll:true});return}
+ $('#chk').onclick=check;$('#show').onclick=()=>end(false);$('#skip').onclick=skip;
+ app.querySelectorAll('.chip').forEach(c=>{const p={k:c.dataset.k,v:c.dataset.v};c.onpointerdown=e=>drag(e,p,c);c.onclick=e=>{if(e.detail==0)pick(p)}});
+ app.querySelectorAll('.slot').forEach(el=>{const i=+el.closest('.t').dataset.t,s=el.dataset.s;
+  el.onkeydown=e=>{if(e.key=='Enter'||e.key==' '){e.preventDefault();tap(i,s)}};
+  el.onpointerdown=e=>{const v=S.t[i][s];if(v&&!sel)drag(e,{k:s=='a'?'a':'m',v,from:[i,s]},el);else{e.preventDefault();tap(i,s)}}});
+ paintSel()
+}
+function paintSel(){app.querySelectorAll('.chip').forEach(c=>c.classList.toggle('sel',!!sel&&sel.k==c.dataset.k&&sel.v==c.dataset.v))}
+function pick(p){sel=sel&&sel.k==p.k&&sel.v==p.v?null:p;paintSel()}
+function changed(...ix){if(S.marks)ix.forEach(i=>S.marks[i]=null);S.miss=0;S.empty=false;draw()}
+function tap(i,s){if(sel){if((sel.k=='a')!=(s=='a'))return;S.t[i][s]=sel.v;sel=null;changed(i)}else if(S.t[i][s]){S.t[i][s]=null;changed(i)}}
+function target(x,y,k){const t=document.elementFromPoint(x,y)?.closest('.t');if(!t)return null;
+ if(k=='a')return t.querySelector('[data-s=a]');const r=t.getBoundingClientRect();return t.querySelector(`[data-s=${x<r.left+r.width/2?'W':'M'}]`)}
+function drag(e,p,el){
+ if(e.button)return;e.preventDefault();const x0=e.clientX,y0=e.clientY,id=e.pointerId;let g=null,over=null;
+ const mv=ev=>{if(ev.pointerId!=id)return;if(!g){if(Math.hypot(ev.clientX-x0,ev.clientY-y0)<6)return;g=document.createElement('div');g.className='ghost';g.textContent=p.k=='a'?A[p.v]:money(p.v);document.body.append(g)}
+  g.style.left=ev.clientX+'px';g.style.top=ev.clientY+'px';const n=target(ev.clientX,ev.clientY,p.k);if(n!=over){over?.classList.remove('over');n?.classList.add('over');over=n}
+  if(ev.clientY<60)scrollBy(0,-12);else if(ev.clientY>innerHeight-60)scrollBy(0,12)};
+ const stop=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',cancel);g?.remove();over?.classList.remove('over')};
+ const cancel=ev=>{if(ev.pointerId==id)stop()};
+ const up=ev=>{if(ev.pointerId!=id)return;const moved=!!g;stop();if(!moved){if(p.from)tap(...p.from);else pick(p);return}
+  sel=null;const n=target(ev.clientX,ev.clientY,p.k);if(p.from)S.t[p.from[0]][p.from[1]]=null;if(n)S.t[+n.closest('.t').dataset.t][n.dataset.s]=p.v;if(n||p.from)changed(...[p.from&&p.from[0],n&&+n.closest('.t').dataset.t].filter(Number.isInteger));else paintSel()};
+ addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',cancel)
+}
+function grade(v){
+ const left=[...v],marks=[null,null,null,null];
+ S.t.forEach((t,i)=>{if(!t.a||!!t.W==!!t.M)return;const j=left.findIndex(e=>e.a==t.a&&t[e.s]==e.m);if(j>=0){left.splice(j,1);marks[i]='Dobrze'}});
+ const n=marks.filter(Boolean).length,spare=[...left];let wrong=0;
+ S.t.forEach((t,i)=>{if(marks[i]||!(t.a||t.W||t.M))return;wrong++;const j=spare.findIndex(e=>e.a==t.a),e=spare[j];
+  marks[i]=!t.a?'Brakuje konta':!t.W&&!t.M?'Brakuje kwoty':t.W&&t.M?'Tylko jedna strona':!e?'Złe konto':t[e.s]?'Zła kwota':'Zła strona';
+  if(e)spare.splice(j,1)});
+ return{v,marks,n,good:!left.length&&!wrong,miss:Math.max(0,v.length-n-wrong)}
+}
+function check(){
+ sel=null;S.empty=!S.t.some(t=>t.a||t.W||t.M);if(S.empty){S.marks=null;S.miss=0;return draw()}
+ S.tries++;const g=S.o.vs.map(grade).sort((a,b)=>b.good-a.good||b.n-a.n)[0];
+ S.marks=g.marks;S.miss=g.miss;S.var=g.v;if(g.good)return end(true);
+ if(S.tries==1){const c=card(S.o.id);c.b=0;c.due=today();save()}draw()
+}
+function end(good){
+ const id=S.o.id,c=card(id);S.good=good;S.done=true;note(!good?'show':S.tries==1?'ok':'fix');
+ if(!good){S.marks=null;S.t=[0,1,2,3].map(i=>{const e=S.o.vs[0][i],t={a:null,W:null,M:null};if(e){t.a=e.a;t[e.s]=e.m}return t});c.b=0;c.due=today()}
+ if(good&&S.tries==1){if(S.again.has(id))c.due=today()+1;else if(isDue(id)){c.b=Math.min(5,c.b+1);c.due=today()+DAYS[c.b]}}
+ else{S.again.add(id);S.queue.splice(Math.min(3,S.queue.length),0,id)}
+ save();draw()
+}
+start();
+</script>
+</body>
+</html>
